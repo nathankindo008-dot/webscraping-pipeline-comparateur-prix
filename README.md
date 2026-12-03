@@ -1,5 +1,8 @@
 # Comparateur de Prix — Jumia CI
 
+🇫🇷 **Documentation complète en français ci-dessous** · 🇬🇧 **[English version](#-english)**
+
+
 ![Niveau visé](https://img.shields.io/badge/Niveau-OR%20🥇-gold)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![Flask](https://img.shields.io/badge/API-Flask-lightgrey)
@@ -253,3 +256,100 @@ webscraping-pipeline-comparateur-prix/
 ## Licence
 
 MIT — Projet éducatif ENSEA 2026
+
+---
+
+## 🇬🇧 English
+
+> Production-grade web scraping pipeline collecting, cleaning, storing and serving product prices from
+> **three Ivorian sources** — Jumia CI, DjokStore CI and CoinAfrique CI. **ENSEA AS Data Science project.**
+
+### 🎯 What it does
+
+Prices on Ivorian e-commerce sites change constantly, and no single place lets you compare them or see
+how they move over time. This pipeline builds that missing layer, end to end:
+
+1. **Multi-source scraping** — Jumia CI (17 categories, via FlareSolverr to get past Cloudflare),
+   DjokStore CI, and CoinAfrique CI (new and second-hand classifieds)
+2. **Intelligent cleaning** (pandas) with per-category outlier price detection
+3. **Storage** in PostgreSQL with **price history** (`price_history`) and **cross-source matching**
+   of identical products
+4. **REST API** with pagination, search, filters, comparison endpoints and JWT auth
+5. **Orchestration** — Airflow is the single orchestrator (daily pipeline, weekly digest);
+   a Celery worker executes tasks published through Redis
+6. **Monitoring** — Prometheus + Grafana with a preconfigured dashboard
+7. **AI chatbot** (JumiBot) powered by Llama 3.3 70B via Groq
+8. **Price-drop email alerts** and a weekly digest
+9. **Export** to CSV, Excel and JSON
+
+### 🏗️ Architecture
+
+```
+ Jumia CI ──▶ FlareSolverr ──┐
+ DjokStore CI ───────────────┤──▶ Scrapy ──▶ pandas ──▶ PostgreSQL
+ CoinAfrique CI ─────────────┘        (cleaning)            │
+                                                            │
+         ┌───────────────────────────────────────┐          ▼
+         │  ORCHESTRATION: Airflow (DAGs)        │   ┌──────────────┐
+         └──────────────┬────────────────────────┘   │  Flask API   │
+                        ▼                            │ REST+Swagger │
+                 Celery Worker                       │  + Chatbot   │
+                 (Redis broker)                      └──────┬───────┘
+                                                   Prometheus ──▶ Grafana
+```
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full breakdown.
+
+### ⚖️ Scraping ethics
+
+This is the part the project takes most seriously. Scraping is only legitimate when it does not harm
+the sites it collects from, so the pipeline enforces:
+
+| Rule | Implementation |
+|---|---|
+| **`robots.txt` respected** | `ROBOTSTXT_OBEY = True` for DjokStore and CoinAfrique; manual `DISALLOWED_PATTERNS` check for Jumia, whose `robots.txt` is shielded by Cloudflare |
+| **Request delays** | 2 seconds between requests, randomised (`RANDOMIZE_DOWNLOAD_DELAY`) |
+| **Limited concurrency** | A single concurrent request per domain |
+| **Volume cap** | Max 50 items per category, **500 items overall** (`CLOSESPIDER_ITEMCOUNT`) |
+| **Identifiable User-Agent** | `ENSEA-Bot/1.0 (+https://ensea.ed.ci; educational project)` |
+| **No personal data** | Only product name, price, category and URL |
+| **Off-peak scheduling** | Daily pipeline at 02:00 (Africa/Abidjan) |
+| **Pre-approved sources** | Sites validated with the supervising lecturer beforehand |
+
+### 🚀 Quick start
+
+```bash
+git clone https://github.com/nathankindo008-dot/webscraping-pipeline-comparateur-prix.git
+cd webscraping-pipeline-comparateur-prix
+
+cp env.example .env        # then fill in your configuration
+docker compose up -d       # recommended path: everything containerised
+```
+
+See [INSTALLATION.md](./INSTALLATION.md) for the step-by-step guide and
+[API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for the endpoint reference.
+
+### 🧪 Tests
+
+```bash
+pytest tests/ -v
+pytest tests/ -v --cov=scraper --cov-report=term-missing
+```
+
+**42 tests** covering price validation per category, discount extraction, name cleaning,
+cross-category deduplication, the full cleaning pipeline, and post-cleaning statistics.
+
+### 👥 Team
+
+| Member | Role | Responsibilities |
+|---|---|---|
+| KABAMBA Dolly | Data Engineer + DevOps | Scraping, cleaning, Docker, monitoring |
+| **KINDO Nathan** | Backend Developer + Data Analyst | REST API, database, tests |
+
+**Supervisor:** Dr N'golo Konaté — ENSEA
+
+> ℹ️ Code, API responses and the rest of this documentation are in **French**.
+
+### 📄 Licence
+
+MIT — ENSEA educational project, 2026.
